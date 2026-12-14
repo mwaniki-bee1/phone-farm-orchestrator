@@ -1,0 +1,76 @@
+﻿{
+  "name": "Phone Farm Heartbeat & Disconnect Alert",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "node-heartbeat-trigger",
+      "name": "Every 2 Minutes (Trigger)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8000/devices"
+      },
+      "id": "node-check-devices",
+      "name": "Poll FastAPI Fleet Health",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.online_devices }}",
+              "operation": "smaller",
+              "value2": "={{ $json.total_devices }}"
+            }
+          ]
+        }
+      },
+      "id": "node-check-offline",
+      "name": "Any Device Offline?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.slack.com/services/YOUR/WEBHOOK/URL",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "=ALERT: Only {{ $json.online_devices }}/{{ $json.total_devices }} phones online in farm!"
+            }
+          ]
+        }
+      },
+      "id": "node-send-alert",
+      "name": "Send Slack / Telegram Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [940, 220]
+    }
+  ],
+  "connections": {
+    "Every 2 Minutes (Trigger)": {
+      "main": [[{ "node": "Poll FastAPI Fleet Health", "type": "main", "index": 0 }]]
+    },
+    "Poll FastAPI Fleet Health": {
+      "main": [[{ "node": "Any Device Offline?", "type": "main", "index": 0 }]]
+    },
+    "Any Device Offline?": {
+      "main": [
+        [{ "node": "Send Slack / Telegram Alert", "type": "main", "index": 0 }],
+        []
+      ]
+    }
+  }
+}

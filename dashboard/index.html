@@ -1,0 +1,243 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Phone Farm Orchestrator — 5-Device Control</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --blue: #3b82f6;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
+    .container { max-width: 1150px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .alert-banner {
+      display: none; background: rgba(239, 68, 68, 0.15); border: 1px solid var(--red);
+      color: #fecaca; padding: 12px 16px; border-radius: 8px; margin-bottom: 20px; font-weight: 600;
+    }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 24px; }
+    .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .stat-label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .stat-value { font-size: 1.75rem; font-weight: 700; margin-top: 6px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 28px; }
+    .phone-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; justify-content: space-between; }
+    .badge-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .pill { font-size: 0.72rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; text-transform: uppercase; }
+    .pill.online { background: rgba(34, 197, 94, 0.18); color: var(--green); }
+    .pill.offline { background: rgba(239, 68, 68, 0.18); color: var(--red); }
+    .pill.physical { background: rgba(59, 130, 246, 0.18); color: #93c5fd; }
+    .pill.simulated { background: rgba(148, 163, 184, 0.15); color: var(--muted); }
+    .phone-name { font-weight: 600; font-size: 1rem; margin-bottom: 4px; }
+    .phone-serial { color: var(--muted); font-size: 0.78rem; font-family: monospace; margin-bottom: 12px; }
+    .battery { font-size: 0.85rem; color: var(--muted); margin-bottom: 14px; }
+    button {
+      background: var(--blue); color: white; border: none; border-radius: 6px;
+      padding: 8px 12px; font-weight: 600; cursor: pointer; font-size: 0.85rem;
+    }
+    button:hover { opacity: 0.9; }
+    button.secondary { background: #334155; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 18px; margin-bottom: 24px; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 12px; }
+    input, select {
+      width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 8px 10px; font-size: 0.88rem;
+    }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.86rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .mono { font-family: monospace; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Phone Farm Orchestrator</h1>
+        <div class="subtitle">API-First Short-Form Publishing &amp; ADB/Appium Fleet Monitor</div>
+      </div>
+      <div>
+        <a href="/docs" style="color:#93c5fd; text-decoration:none; font-size:0.9rem;">Open API Docs (/docs) &rarr;</a>
+      </div>
+    </header>
+
+    <div id="alertBanner" class="alert-banner"></div>
+
+    <div class="stats">
+      <div class="stat-card"><div class="stat-label">Fleet Capacity</div><div id="statTotal" class="stat-value">-</div></div>
+      <div class="stat-card"><div class="stat-label">Online Devices</div><div id="statOnline" class="stat-value" style="color:var(--green)">-</div></div>
+      <div class="stat-card"><div class="stat-label">Jobs Executed</div><div id="statJobs" class="stat-value">-</div></div>
+      <div class="stat-card"><div class="stat-label">Orchestrator</div><div class="stat-value" style="font-size:1.1rem; padding-top:8px;">n8n + FastAPI</div></div>
+    </div>
+
+    <h2 style="font-size:1.1rem; margin-bottom:12px;">5-Phone Fleet Status (Auto-refreshes every 3s)</h2>
+    <div id="fleetGrid" class="grid"></div>
+
+    <div class="panel">
+      <h2 style="font-size:1.1rem; margin:0;">Dispatch Test Publish Job</h2>
+      <div class="form-grid">
+        <div>
+          <label class="stat-label">Target Phone</label>
+          <select id="jobSerial"></select>
+        </div>
+        <div>
+          <label class="stat-label">Platform</label>
+          <select id="jobPlatform">
+            <option value="tiktok">TikTok</option>
+            <option value="instagram">Instagram Reels</option>
+            <option value="youtube">YouTube Shorts</option>
+          </select>
+        </div>
+        <div>
+          <label class="stat-label">Local Video Path</label>
+          <input id="jobVideo" value="C:\Users\Administrator\Videos\VID_20261005_070101_748.mp4" />
+        </div>
+        <div>
+          <label class="stat-label">Caption</label>
+          <input id="jobCaption" value="Automated short-form drop #phonefarm" />
+        </div>
+      </div>
+      <div style="margin-top:14px;">
+        <button onclick="submitJob()">Dispatch Publish Job</button>
+        <span id="jobFeedback" style="margin-left:12px; font-size:0.85rem; color:var(--muted);"></span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2 style="font-size:1.1rem; margin:0;">Recent Automation Jobs</h2>
+      <table>
+        <thead>
+          <tr><th>Job ID</th><th>Device</th><th>Platform</th><th>Mode</th><th>Status</th><th>Detail</th></tr>
+        </thead>
+        <tbody id="jobsTable">
+          <tr><td colspan="6" style="color:var(--muted);">No jobs dispatched yet.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    async function fetchFleet() {
+      try {
+        const res = await fetch('/devices');
+        const data = await res.json();
+        document.getElementById('statTotal').textContent = data.total_devices;
+        document.getElementById('statOnline').textContent = `${data.online_devices} / ${data.total_devices}`;
+
+        const banner = document.getElementById('alertBanner');
+        if (data.online_devices < data.total_devices) {
+          banner.style.display = 'block';
+          banner.textContent = `ALERT: ${data.total_devices - data.online_devices} device(s) offline or disconnected!`;
+        } else {
+          banner.style.display = 'none';
+        }
+
+        const grid = document.getElementById('fleetGrid');
+        const select = document.getElementById('jobSerial');
+        const currentSelection = select.value;
+
+        grid.innerHTML = '';
+        select.innerHTML = '';
+
+        data.devices.forEach(dev => {
+          const isOnline = dev.status === 'online';
+          const isPhysical = dev.type === 'physical';
+
+          const opt = document.createElement('option');
+          opt.value = dev.serial;
+          opt.textContent = `${dev.name} (${dev.serial})`;
+          select.appendChild(opt);
+
+          const card = document.createElement('div');
+          card.className = 'phone-card';
+          card.innerHTML = `
+            <div>
+              <div class="badge-row">
+                <span class="pill ${isOnline ? 'online' : 'offline'}">${dev.status}</span>
+                <span class="pill ${isPhysical ? 'physical' : 'simulated'}">${dev.type}</span>
+              </div>
+              <div class="phone-name">${dev.name}</div>
+              <div class="phone-serial">${dev.serial}</div>
+              <div class="battery">Battery: <strong>${dev.battery !== null ? dev.battery + '%' : 'N/A'}</strong></div>
+            </div>
+            <button class="${isPhysical ? '' : 'secondary'}" ${isPhysical ? '' : 'disabled'} onclick="mirrorPhone('${dev.serial}')">
+              ${isPhysical ? 'Launch scrcpy Screen' : 'Simulated Node'}
+            </button>
+          `;
+          grid.appendChild(card);
+        });
+
+        if (currentSelection) select.value = currentSelection;
+      } catch (err) {
+        console.error('Failed to load devices:', err);
+      }
+    }
+
+    async function fetchJobs() {
+      try {
+        const res = await fetch('/jobs');
+        const data = await res.json();
+        document.getElementById('statJobs').textContent = data.total_jobs;
+        const tbody = document.getElementById('jobsTable');
+
+        if (!data.jobs.length) return;
+        tbody.innerHTML = data.jobs.map(j => `
+          <tr>
+            <td class="mono">${j.job_id}</td>
+            <td class="mono">${j.serial}</td>
+            <td>${j.platform}</td>
+            <td>${j.result?.mode || '-'}</td>
+            <td><span class="pill ${j.status === 'completed' ? 'online' : 'offline'}">${j.status}</span></td>
+            <td>${j.result?.detail || j.result?.error || ''}</td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        console.error('Failed to load jobs:', err);
+      }
+    }
+
+    async function mirrorPhone(serial) {
+      await fetch(`/devices/${serial}/mirror`, { method: 'POST' });
+    }
+
+    async function submitJob() {
+      const feedback = document.getElementById('jobFeedback');
+      feedback.textContent = 'Dispatching job...';
+      const payload = {
+        serial: document.getElementById('jobSerial').value,
+        platform: document.getElementById('jobPlatform').value,
+        video_path: document.getElementById('jobVideo').value,
+        caption: document.getElementById('jobCaption').value,
+      };
+
+      const res = await fetch('/jobs/publish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      if (res.ok) {
+        feedback.textContent = 'Job completed!';
+        fetchJobs();
+      } else {
+        const err = await res.json();
+        feedback.textContent = `Error: ${err.detail}`;
+      }
+    }
+
+    fetchFleet();
+    fetchJobs();
+    setInterval(() => { fetchFleet(); fetchJobs(); }, 3000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,95 @@
+﻿{
+  "name": "Short-Form Video API-First & Phone Farm Publisher",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "node-trigger",
+      "name": "Schedule / Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            { "name": "serial", "value": "1100337412000571" },
+            { "name": "video_path", "value": "C:\\Users\\Administrator\\Videos\\VID_20261005_070101_748.mp4" },
+            { "name": "caption", "value": "Automated short-form release #workflow" },
+            { "name": "platform", "value": "tiktok" }
+          ],
+          "boolean": [
+            { "name": "use_official_api", "value": false }
+          ]
+        }
+      },
+      "id": "node-library",
+      "name": "Video Library Item (Mock Sheet Row)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.use_official_api }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "node-router",
+      "name": "API-First Router",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/upload/youtube/v3/videos?part=snippet,status",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "title", "value": "={{ $json.caption }}" }
+          ]
+        }
+      },
+      "id": "node-official-api",
+      "name": "Official Platform API (YouTube / Meta)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [940, 180]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/jobs/publish",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"serial\": \"{{ $json.serial }}\",\n  \"video_path\": \"{{ $json.video_path.replace(/\\\\/g, '\\\\\\\\') }}\",\n  \"caption\": \"{{ $json.caption }}\",\n  \"platform\": \"{{ $json.platform }}\"\n}"
+      },
+      "id": "node-phone-farm",
+      "name": "Dispatch to Phone Farm Worker",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [940, 420]
+    }
+  ],
+  "connections": {
+    "Schedule / Manual Trigger": {
+      "main": [[{ "node": "Video Library Item (Mock Sheet Row)", "type": "main", "index": 0 }]]
+    },
+    "Video Library Item (Mock Sheet Row)": {
+      "main": [[{ "node": "API-First Router", "type": "main", "index": 0 }]]
+    },
+    "API-First Router": {
+      "main": [
+        [{ "node": "Official Platform API (YouTube / Meta)", "type": "main", "index": 0 }],
+        [{ "node": "Dispatch to Phone Farm Worker", "type": "main", "index": 0 }]
+      ]
+    }
+  }
+}

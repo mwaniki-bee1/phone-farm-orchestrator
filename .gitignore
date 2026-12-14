@@ -1,0 +1,6 @@
+﻿venv/
+__pycache__/
+*.py[cod]
+.env
+.n8n/
+*.mp4
