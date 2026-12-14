@@ -14,6 +14,7 @@
       --green: #22c55e;
       --red: #ef4444;
       --blue: #3b82f6;
+      --purple: #8b5cf6;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
@@ -37,6 +38,7 @@
     .pill.offline { background: rgba(239, 68, 68, 0.18); color: var(--red); }
     .pill.physical { background: rgba(59, 130, 246, 0.18); color: #93c5fd; }
     .pill.simulated { background: rgba(148, 163, 184, 0.15); color: var(--muted); }
+    .pill.qa { background: rgba(139, 92, 246, 0.2); color: #c4b5fd; }
     .phone-name { font-weight: 600; font-size: 1rem; margin-bottom: 4px; }
     .phone-serial { color: var(--muted); font-size: 0.78rem; font-family: monospace; margin-bottom: 12px; }
     .battery { font-size: 0.85rem; color: var(--muted); margin-bottom: 14px; }
@@ -45,6 +47,7 @@
       padding: 8px 12px; font-weight: 600; cursor: pointer; font-size: 0.85rem;
     }
     button:hover { opacity: 0.9; }
+    button.qa-btn { background: var(--purple); }
     button.secondary { background: #334155; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     .panel { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 18px; margin-bottom: 24px; }
@@ -64,7 +67,7 @@
     <header>
       <div>
         <h1>Phone Farm Orchestrator</h1>
-        <div class="subtitle">API-First Short-Form Publishing &amp; ADB/Appium Fleet Monitor</div>
+        <div class="subtitle">Multi-Purpose Mobile Automation: Short-Form Publishing &amp; App QA Runner</div>
       </div>
       <div>
         <a href="/docs" style="color:#93c5fd; text-decoration:none; font-size:0.9rem;">Open API Docs (/docs) &rarr;</a>
@@ -77,14 +80,14 @@
       <div class="stat-card"><div class="stat-label">Fleet Capacity</div><div id="statTotal" class="stat-value">-</div></div>
       <div class="stat-card"><div class="stat-label">Online Devices</div><div id="statOnline" class="stat-value" style="color:var(--green)">-</div></div>
       <div class="stat-card"><div class="stat-label">Jobs Executed</div><div id="statJobs" class="stat-value">-</div></div>
-      <div class="stat-card"><div class="stat-label">Orchestrator</div><div class="stat-value" style="font-size:1.1rem; padding-top:8px;">n8n + FastAPI</div></div>
+      <div class="stat-card"><div class="stat-label">Active Flows</div><div class="stat-value" style="font-size:1.1rem; padding-top:8px;">Publish + QA</div></div>
     </div>
 
     <h2 style="font-size:1.1rem; margin-bottom:12px;">5-Phone Fleet Status (Auto-refreshes every 3s)</h2>
     <div id="fleetGrid" class="grid"></div>
 
     <div class="panel">
-      <h2 style="font-size:1.1rem; margin:0;">Dispatch Test Publish Job</h2>
+      <h2 style="font-size:1.1rem; margin:0;">Flow 1: Dispatch Short-Form Publish Job</h2>
       <div class="form-grid">
         <div>
           <label class="stat-label">Target Phone</label>
@@ -114,10 +117,32 @@
     </div>
 
     <div class="panel">
+      <h2 style="font-size:1.1rem; margin:0;">Flow 2: APK Installer &amp; App Health Check</h2>
+      <div class="form-grid">
+        <div>
+          <label class="stat-label">Target Phone</label>
+          <select id="qaSerial"></select>
+        </div>
+        <div>
+          <label class="stat-label">Android Package Name</label>
+          <input id="qaPackage" value="com.android.chrome" />
+        </div>
+        <div style="grid-column: span 2;">
+          <label class="stat-label">Local APK Path (Optional — leave blank to test installed app)</label>
+          <input id="qaApk" placeholder="e.g. C:\Users\Administrator\Downloads\app-release.apk" />
+        </div>
+      </div>
+      <div style="margin-top:14px;">
+        <button class="qa-btn" onclick="submitQAJob()">Run Install &amp; Health Check</button>
+        <span id="qaFeedback" style="margin-left:12px; font-size:0.85rem; color:var(--muted);"></span>
+      </div>
+    </div>
+
+    <div class="panel">
       <h2 style="font-size:1.1rem; margin:0;">Recent Automation Jobs</h2>
       <table>
         <thead>
-          <tr><th>Job ID</th><th>Device</th><th>Platform</th><th>Mode</th><th>Status</th><th>Detail</th></tr>
+          <tr><th>Job ID</th><th>Type</th><th>Device</th><th>Target</th><th>Status</th><th>Detail</th></tr>
         </thead>
         <tbody id="jobsTable">
           <tr><td colspan="6" style="color:var(--muted);">No jobs dispatched yet.</td></tr>
@@ -143,20 +168,25 @@
         }
 
         const grid = document.getElementById('fleetGrid');
-        const select = document.getElementById('jobSerial');
-        const currentSelection = select.value;
+        const selectPub = document.getElementById('jobSerial');
+        const selectQa = document.getElementById('qaSerial');
+        const prevPub = selectPub.value;
+        const prevQa = selectQa.value;
 
         grid.innerHTML = '';
-        select.innerHTML = '';
+        selectPub.innerHTML = '';
+        selectQa.innerHTML = '';
 
         data.devices.forEach(dev => {
           const isOnline = dev.status === 'online';
           const isPhysical = dev.type === 'physical';
 
-          const opt = document.createElement('option');
-          opt.value = dev.serial;
-          opt.textContent = `${dev.name} (${dev.serial})`;
-          select.appendChild(opt);
+          [selectPub, selectQa].forEach(sel => {
+            const opt = document.createElement('option');
+            opt.value = dev.serial;
+            opt.textContent = `${dev.name} (${dev.serial})`;
+            sel.appendChild(opt);
+          });
 
           const card = document.createElement('div');
           card.className = 'phone-card';
@@ -177,7 +207,8 @@
           grid.appendChild(card);
         });
 
-        if (currentSelection) select.value = currentSelection;
+        if (prevPub) selectPub.value = prevPub;
+        if (prevQa) selectQa.value = prevQa;
       } catch (err) {
         console.error('Failed to load devices:', err);
       }
@@ -191,16 +222,19 @@
         const tbody = document.getElementById('jobsTable');
 
         if (!data.jobs.length) return;
-        tbody.innerHTML = data.jobs.map(j => `
-          <tr>
-            <td class="mono">${j.job_id}</td>
-            <td class="mono">${j.serial}</td>
-            <td>${j.platform}</td>
-            <td>${j.result?.mode || '-'}</td>
-            <td><span class="pill ${j.status === 'completed' ? 'online' : 'offline'}">${j.status}</span></td>
-            <td>${j.result?.detail || j.result?.error || ''}</td>
-          </tr>
-        `).join('');
+        tbody.innerHTML = data.jobs.map(j => {
+          const isQa = j.job_type === 'qa_health';
+          return `
+            <tr>
+              <td class="mono">${j.job_id}</td>
+              <td><span class="pill ${isQa ? 'qa' : 'physical'}">${isQa ? 'QA Health' : 'Publish'}</span></td>
+              <td class="mono">${j.serial}</td>
+              <td>${j.platform}</td>
+              <td><span class="pill ${j.status === 'completed' ? 'online' : 'offline'}">${j.status}</span></td>
+              <td>${j.result?.detail || j.result?.error || ''}</td>
+            </tr>
+          `;
+        }).join('');
       } catch (err) {
         console.error('Failed to load jobs:', err);
       }
@@ -212,7 +246,7 @@
 
     async function submitJob() {
       const feedback = document.getElementById('jobFeedback');
-      feedback.textContent = 'Dispatching job...';
+      feedback.textContent = 'Dispatching publish job...';
       const payload = {
         serial: document.getElementById('jobSerial').value,
         platform: document.getElementById('jobPlatform').value,
@@ -227,7 +261,32 @@
       });
 
       if (res.ok) {
-        feedback.textContent = 'Job completed!';
+        feedback.textContent = 'Publish job completed!';
+        fetchJobs();
+      } else {
+        const err = await res.json();
+        feedback.textContent = `Error: ${err.detail}`;
+      }
+    }
+
+    async function submitQAJob() {
+      const feedback = document.getElementById('qaFeedback');
+      feedback.textContent = 'Running install & app health check...';
+      const payload = {
+        serial: document.getElementById('qaSerial').value,
+        package_name: document.getElementById('qaPackage').value,
+        apk_path: document.getElementById('qaApk').value,
+      };
+
+      const res = await fetch('/jobs/qa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        feedback.textContent = data.status === 'completed' ? 'App healthy!' : 'App did not stay running.';
         fetchJobs();
       } else {
         const err = await res.json();

@@ -4,3 +4,4 @@ __pycache__/
 .env
 .n8n/
 *.mp4
+screenshots/*.png
